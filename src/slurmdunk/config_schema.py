@@ -188,9 +188,10 @@ class ExecutionConfig(BaseModel):
 
 class SlurmConfig(BaseModel):
     job_name: str = Field(default="slurmdunk", alias="job-name")
-    partition: str
+    partition: Optional[str] = None
     nodes: int = Field(default=1, alias="nodes") # Default number of nodes is 1 if not specified
-    time: str
+    time: Optional[str] = None
+    run_local: bool = False # If true, no Slurm job is submitted. Instead everything is run with the available local resources.
     output: str = Field(default="slurm_%j.log", alias="output") # Output set in setup_experiment_directories function if experiment tracking info is provided.
     max_concurrent_tasks: Optional[int] = Field(default=None, alias="max_concurrent_tasks")
     # Number of SLURM array elements to spread the outer loop over. Fewer elements
@@ -200,6 +201,23 @@ class SlurmConfig(BaseModel):
     num_array_jobs: Optional[int] = Field(default=None, ge=1, alias="num_array_jobs")
 
     model_config = {"extra": "allow", "populate_by_name": True}
+
+    @model_validator(mode="before")
+    @classmethod
+    def setup_local_execution(cls, data: Any):
+        if isinstance(data, dict):
+            if "run_local" in data and data["run_local"] == True:
+                data["num_array_jobs"] = 1
+                data["cpus-per-task"] = None
+        return data
+
+    @model_validator(mode="after")
+    def require_partition_and_time(self) -> "SlurmConfig":
+        if not self.run_local and (self.partition is None or self.time is None):
+            raise ValueError("slurm 'partition' and 'time' are required unless 'run_local' is true.")
+        return self
+
+
 
 
 def get_slurm_cpus_per_task(slurm: SlurmConfig) -> Optional[int]:
@@ -614,7 +632,7 @@ class AppConfig(BaseModel):
     def validate_multithreading_level(self) -> "AppConfig":
         """Checks that one run actually fits inside the requested allocation."""
         level = self.execution.multithreading_level
-        if level is None:
+        if level is None or self.slurm.run_local:
             return self
 
         cpus = get_slurm_cpus_per_task(self.slurm)

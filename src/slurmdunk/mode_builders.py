@@ -909,7 +909,8 @@ def build_job_array_mode(
         line for line in ctx["common_header"].splitlines() 
         if not line.strip().startswith("#SBATCH --array")
     ]
-    lines.insert(1, f"#SBATCH --array={array_range_str}")
+    if not ctx["run_local"]:
+        lines.insert(1, f"#SBATCH --array={array_range_str}")
     header_with_array = "\n".join(lines)
 
     # 4. Build outer arrays containing ALL original combinations so index lookup aligns

@@ -201,6 +201,7 @@ def build_common_header(
     # Exclude internal configuration fields not meant for SBATCH
     slurm_dict.pop("max_concurrent_tasks", None)
     slurm_dict.pop("num_array_jobs", None)
+    slurm_dict.pop("run_local", None)
 
     # The comment carries the config tag that the duplicate-submission check
     # matches against, so a user-supplied one cannot be kept alongside it.
@@ -214,6 +215,9 @@ def build_common_header(
     slurm_header = "".join(f'#SBATCH --{k}={v}\n' for k, v in slurm_dict.items())
     if config_tag:
         slurm_header += f'#SBATCH --comment="{config_tag}"\n'
+
+    if slurm.run_local:
+        slurm_header = ""
 
     modules = exec_cfg.modules
     module_load_block = (
@@ -335,10 +339,11 @@ _JOB_RC=$?
 if [ "${#FAILED_RUNS[@]}" -gt 0 ]; then
     echo "[FAILED] Non-zero exit codes: ${FAILED_RUNS[*]}"
     exit 1
+else
+    echo "[SUCCESS] Job completed successfully."
 fi
 exit "$_JOB_RC"
 """
-
 
 def warn_about_concurrency(config: AppConfig) -> None:
     """Flags configurations whose thread settings will oversubscribe the node.
@@ -459,7 +464,7 @@ def generate_slurm_script(
     print(f"[SUCCESS] Config validation passed for '{config_path}'.")
 
     warn_about_concurrency(config)
-    if checktimeQ:
+    if checktimeQ and not config.slurm.run_local:
         validate_partition_time_limit(config)
 
     # 2. Extract execution metadata cleanly via dot-notation
@@ -467,6 +472,7 @@ def generate_slurm_script(
     slurm_cfg = config.slurm
     experiment_cfg = config.experiment
     max_concurrent = slurm_cfg.max_concurrent_tasks  # Defined on SlurmConfig model
+    run_local = slurm_cfg.run_local
 
     # 3. Filesystem setup (directories + config backup, function returns backup_dir path if created)
     backup_dir = setup_experiment_directories(
@@ -519,6 +525,7 @@ def generate_slurm_script(
         "exp_args_block": exp_args_block,
         "common_header": common_header,
         "common_footer": build_common_footer(exec_cfg),
+        "run_local": run_local,
     }
 
     # 5. Clean Mode Routing via computed config properties
