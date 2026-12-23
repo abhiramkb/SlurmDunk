@@ -33,6 +33,7 @@ CFG=my_config.yaml
 slurmdunk "$CFG"                     # (generate) write the script, don't submit
 slurmdunk generate "$CFG" --submit   # write it and sbatch it
 slurmdunk collect "$CFG"             # gather finished results into results.db
+slurmdunk db build /path/to/results  # combine every experiment in that folder into one results.db
 ```
 
 `examples/sweep.yaml` is a small, commented config to start from.
@@ -48,6 +49,8 @@ slurmdunk collect "$CFG"             # gather finished results into results.db
 | `collect` | `--format both` | You also (or only, with `csv`) want `results.csv`. |
 | `collect` | `--job-id 12345678` | Same, one job only → `results_12345678.*`. |
 | `collect` | `--output-dir DIR` | You want the results somewhere other than the experiment directory. |
+| `db build` | *(a folder, or a global yaml)* | You want to look up results across experiments: all of a `result_database_path` folder, or several folders listed in a yaml. |
+| `db build` | `-o FILE` | Same, but write the database somewhere else. |
 
 `collect` always records each run's executable, arguments, status, exit code and run time, and, if
 your program lives in a git repository, its commit and whether it had uncommitted changes. If your
@@ -243,11 +246,14 @@ A current, working example of both: `yaml_nlo_diff/dip_kcbk_allbks_mvgam,pd_HERA
 ## Where things land
 
 ```text
-<result_database_path>/<experiment_name>/
-├── SLURM_OUTPUT/            # job logs (whatever you called slrm_output_dir)
-├── checkpoints/             # "this run finished" markers
-├── <job_id>_<indicator>/    # one output directory per run ($SAVE_DIR)
-└── results.db               # after `collect` (results.csv with --format csv/both)
+<result_database_path>/
+├── database.yaml                # you write this: how to combine the experiments (see below)
+├── results.db                   # after `slurmdunk db build`: every experiment, in one table
+└── <experiment_name>/
+    ├── SLURM_OUTPUT/            # job logs (whatever you called slrm_output_dir)
+    ├── checkpoints/             # "this run finished" markers
+    ├── <job_id>_<indicator>/    # one output directory per run ($SAVE_DIR)
+    └── results.db               # after `collect` (results.csv with --format csv/both)
 ```
 
 Log lines are tagged by run, so an array log stays readable:
@@ -259,6 +265,35 @@ Log lines are tagged by run, so an array log stays readable:
 ```
 
 Want to watch a run that's still going? Tail `SLURM_OUTPUT/.partial/<job_id>/<indicator>.log`.
+
+---
+
+## Looking up results across experiments
+
+Say a scaling test and a later beta scan both computed beta = 0.2 at the same Q. To gather results
+from every experiment in a folder:
+
+1. **Write `database.yaml`** in the folder. Give every column a role, so SlurmDunk knows which runs
+   are the same physics point: `key` (e.g. Q, beta), `quality` (e.g. neval, higher is better), or
+   `info`/`output` (cores, duration, result). Optionally give names to codes and dipoles.
+   `db build` lists any column you forgot.
+2. **Run `slurmdunk db build <folder>`.** Run it again after each `collect`.
+3. **Query it** from Python or Julia:
+
+```python
+import slurmdunk.db as sddb
+db = sddb.open("/path/to/results/results.db")
+res = db.select(code="my-code-T", Q=2.0, beta=[0.2, 0.3, 0.4], neval=1e8)   # one row per point
+db.artifacts(res, kind="vegas_grid")                                        # files those runs wrote
+```
+
+You get one row per point:
+- among equivalent runs (same key values and neval), the most recent;
+- if a point has no run at neval = 1e8, a higher-neval run, with a warning;
+- without `neval`, the highest available.
+
+In Julia, the same is `select(Database(path); ...)` from `julia/SlurmDunkDB`.
+Everything else is in [docs/database.md](docs/database.md).
 
 ---
 
@@ -289,4 +324,5 @@ Want to watch a run that's still going? Tail `SLURM_OUTPUT/.partial/<job_id>/<in
 ## Full reference
 
 [README.md](README.md) — every config field, plus `docs/outer-loop-packing.md` and
-`docs/parallel-inner-loop.md` for the two features above in depth.
+`docs/parallel-inner-loop.md` for the two features above in depth, and `docs/database.md` for
+results databases.

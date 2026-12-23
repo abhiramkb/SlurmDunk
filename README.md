@@ -77,6 +77,10 @@ slurmdunk generate my_config.json --dryrun
 # Collect one row per run (or per JSON file) into results.db (and/or results.csv)
 slurmdunk collect my_config.json
 slurmdunk collect my_config.json --job-id 12345678 --format both
+
+# Combine the experiments of a result folder into <folder>/results.db, or several folders via a global yaml
+slurmdunk db build /scratch/project/diptrip_database
+slurmdunk db build global.yaml
 ```
 
 `generate` is also the default when no subcommand is given at all, so `slurmdunk my_config.json` works too.
@@ -91,6 +95,7 @@ slurmdunk collect my_config.json --job-id 12345678 --format both
 | `collect` | `--job-id <id>` | Collect one job (or one array task, `<arrayjobid>_<task>`) into `results_<id>.*` instead of `results.*`. |
 | `collect` | `--format sqlite\|csv\|both` | Output format(s); overrides `collect.formats` in the config. Default `sqlite`. |
 | `collect` | `--output-dir <dir>` | Write the results here instead of the experiment directory (e.g. outside a purged `/scratch`). |
+| `db build` | `-o`, `--output <file>` | Write the database here instead of `<folder>/results.db` (or the global yaml's `output`). See [Results databases](#results-databases). |
 
 Run `slurmdunk <subcommand> --help` for a subcommand's own flags.
 
@@ -552,6 +557,7 @@ Every row always carries, with no configuration:
 | `indicator`, `array_task_id`, `log_file` | Which run, array task and log file the row came from. |
 | `status`, `exit_code` | `completed` (exit 0), `failed` (non-zero exit) or `interrupted` (started but never finished: walltime, cancellation, node failure). |
 | `job_duration` | Seconds, from the script's own timing line. |
+| `run_end` | When the run finished, in UTC (e.g. `2026-10-14T15:54:34Z`), from the script's `Job finished at:` line; the time is read in the time zone of the machine running `collect`. Empty for an interrupted run. The [results database](#results-databases) uses it to pick the most recent of equivalent runs. |
 | `executable` | The absolute path of the executable the run used (the program file, or the script given to the interpreter), from its `[<indicator>_exec] path: …` line. It tells runs of different programs apart when they share an experiment, e.g. the T and L variants of a code. A bare command is resolved on `PATH` when the job runs. Present when the logs contain it. |
 | `git_repo`, `git_commit`, `git_repo_dirty`, `git_exec_dirty` | The executable's [git provenance](#provenance) for that run; empty when it is not in a git repository. Present when the logs contain it. |
 | `json_file` | The absolute path of the [JSON file](#json-output) the row's JSON values came from; empty for a run without one. Present when any run has a JSON file. |
@@ -623,6 +629,50 @@ collect:
 - **Other types:** lists and objects are stored as JSON text, and booleans as 1/0.
 
 **Warnings:** a missing file leaves that run's JSON columns empty. A file that can't be read still gets its row, with its JSON columns empty. A count of missing files is reported only when `json.path` was set explicitly, while unreadable files are always reported.
+
+---
+
+## Results databases
+
+`collect` writes one database per experiment. `slurmdunk db build <folder>` combines every experiment under a `result_database_path` folder into `<folder>/results.db`. With a global yaml listing several folders, it builds each of them and combines them too. You can then query by code, dipole, kinematics and precision, wherever the runs came from.
+
+A `database.yaml` in the folder says how to read its experiments:
+
+```yaml
+include: [/projappl/project/db_definitions.yaml]     # shared definitions
+columns:                                             # every column needs a role
+  Q: key                                             # identity of a physics point
+  beta: key
+  neval: {role: quality, better: higher, rtol: 1.0e-6}
+  result: output
+  seed: info                                         # not part of the identity
+aliases:                                             # names for codes, dipoles, ...
+  code:
+    field: executable
+    names:
+      diptrip-sdaw-T-py: {match: {executable: "*/sf_nlo_sdaw_diptrip_T.py"}}
+```
+
+It also records the files each run created (its *artifacts*), such as VEGAS grids. Query from Python or Julia:
+
+```python
+import slurmdunk.db as sddb
+db = sddb.open("/scratch/project/global_results.db")
+res = db.select(code="diptrip-sdaw-T-py", Q=2.0, beta=[0.2, 0.3], neval=1e8)
+db.artifacts(res, kind="vegas_grid")
+```
+
+```julia
+using SlurmDunkDB, DataFrames                        # julia/SlurmDunkDB in this repository
+df = select(Database("/scratch/project/global_results.db"); code="diptrip-sdaw-T-py", Q=2.0, beta=[0.2, 0.3], neval=1e8)
+```
+
+`select` returns one row per point:
+- runs that differ only in `info` columns (cores, partition, seed) count as equivalent, and the most recent is returned;
+- a quality column such as `neval` is a minimum: an exact match is preferred, otherwise the highest available is used, with a warning;
+- without a quality value, the highest available is used.
+
+The definitions file, the selection rules, artifacts and the tables are described in [docs/database.md](docs/database.md).
 
 ---
 
@@ -716,6 +766,8 @@ cd /path/to/SlurmDunk && python3 -m pytest
 - **No SLURM needed:** the tests generate scripts with `--dryrun`, run them under bash with a stub program, and replace `squeue` with a stub where they need it.
 - **bash ≥ 5.1:** tests that run generated scripts are skipped on older versions.
 - **Checkpoint names are pinned:** `tests/test_checkpoint_hashes.py` fixes the names of checkpoint files. If it fails, the change would make existing campaigns start again from scratch, so it needs a migration path rather than new expected values.
+- **Julia reader:** `julia --project=julia/SlurmDunkDB -e 'using Pkg; Pkg.instantiate(); Pkg.test()'` (Julia ≥ 1.7; installs SQLite.jl and DataFrames on first use). It runs the query cases of `tests/db_conformance/cases.json`, which the Python tests also run.
+- **Fixture databases:** `tests/db_conformance/root.db` and `global.db` are committed for the Julia tests. After changing the database build or `tests/db_fixture.py`, rebuild them with `python3 tests/db_conformance/regenerate.py`; `tests/test_db_conformance.py` fails while they are out of date.
 
 ---
 
