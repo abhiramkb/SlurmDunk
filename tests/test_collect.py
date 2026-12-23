@@ -127,10 +127,13 @@ def test_rows_patterns_and_json(tmp_path, experiment_dir):
         "500_A1_L1": "interrupted", "600_SINGLE": "completed"}
     assert rows["500_A0_L2"]["exit_code"] == 3 and rows["500_A1_L1"]["exit_code"] is None
     assert rows["500_A0_L1"]["job_duration"] == 21.004 and rows["500_A1_L1"]["array_task_id"] == 1
+    # the finished line's time, as UTC; unparseable ('Mon') or absent (interrupted) gives None
+    assert rows["500_A0_L1"]["run_end"].endswith("Z")
+    assert rows["500_A0_L2"]["run_end"] is None and rows["500_A1_L1"]["run_end"] is None
 
     # [<run>_exec] path -> 'executable', right after the run info; empty when not logged or empty,
     # and an argument of that name keeps its value under 'arg.executable'
-    assert cols[7] == "executable"
+    assert cols[8] == "executable"
     assert {k: r["executable"] for k, r in rows.items()} == {
         "5001_L1": None, "500_A0_L1": "/code/prog_T.jl", "500_A0_L2": "/code/prog_L.jl",
         "500_A1_L1": "/code/prog_T.jl", "600_SINGLE": None}
@@ -228,7 +231,7 @@ def test_one_row_per_json_file(tmp_path, experiment_dir):
     cur = con.execute("select * from runs order by job_id, json_file")
     cols = [c[0] for c in cur.description]
     rows = [dict(zip(cols, r)) for r in cur.fetchall()]
-    assert cols[7:9] == ["executable", "json_file"]
+    assert cols[8:10] == ["executable", "json_file"]
     assert [(r["job_id"], r["json_file"], r["beta"], r["F"]) for r in rows] == [
         ("5001_L1", None, None, None),
         ("500_A0_L1", str(run_dir / "result_0.json"), 0.1, 0),
@@ -242,3 +245,24 @@ def test_one_row_per_json_file(tmp_path, experiment_dir):
 
     with open(tmp_path / "o" / "results.csv", newline="") as f:
         assert len(list(csv.reader(f))) == 1 + 7
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Wed Oct 14 06:54:34 PM EEST 2026", "2026-10-14T15:54:34Z"),   # en_US layout, summer time
+    ("Tue Dec 15 08:23:48 PM EET 2026", "2026-12-15T18:23:48Z"),    # winter time
+    ("Mon Oct  5 12:01:00 AM EEST 2026", "2026-10-04T21:01:00Z"),   # midnight, padded day
+    ("Wed Oct 14 18:54:34 EEST 2026", "2026-10-14T15:54:34Z"),      # C locale layout
+    ("Wed Oct 14 18:54:34 UTC 2026", "2026-10-14T18:54:34Z"),       # UTC is read as UTC
+    ("Mon", None),
+    ("", None),
+])
+def test_finished_line_time_becomes_utc(monkeypatch, text, expected):
+    import time
+    from slurmdunk.collect import parse_date_output
+    monkeypatch.setenv("TZ", "Europe/Helsinki")
+    time.tzset()
+    try:
+        assert parse_date_output(text) == expected
+    finally:
+        monkeypatch.undo()
+        time.tzset()

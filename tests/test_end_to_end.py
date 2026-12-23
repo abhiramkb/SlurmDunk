@@ -107,7 +107,7 @@ def test_executable_is_logged_and_collected(tmp_path, stub, mode):
 
     slurmdunk("collect", config, cwd=tmp_path, check=True)
     con = sqlite3.connect(root / "ex" / "results.db")
-    assert [c[1] for c in con.execute("pragma table_info(runs)")][7] == "executable"
+    assert [c[1] for c in con.execute("pragma table_info(runs)")][8] == "executable"
     assert dict(con.execute("select indicator, executable from runs")) == {run: expected for run in runs}
 
 

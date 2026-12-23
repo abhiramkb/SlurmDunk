@@ -16,14 +16,16 @@ import os
 import re
 import sqlite3
 import sys
+import time
 from collections import Counter
+from datetime import datetime, timezone
 from glob import glob
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, Pattern, Set, Tuple
 
 # Columns every row carries; placeholder names may not reuse them.
 RUN_INFO_COLUMNS = (
-    "job_id", "indicator", "array_task_id", "status", "exit_code", "job_duration", "log_file",
+    "job_id", "indicator", "array_task_id", "status", "exit_code", "job_duration", "run_end", "log_file",
 )
 
 # Filled from the [<indicator>_exec] line (execution.exec_provenance), when present
@@ -217,8 +219,36 @@ def apply_patterns(lines: List[Tuple[str, str]], patterns: List[Any]) -> Dict[st
 # =========================================================================
 
 _LOG_LINE_RE = re.compile(r"^\[(SINGLE|(?:A\d+_)?L\d+)_(args|out|err|exec|git)\] ?(.*)$")
-_FINISHED_RE = re.compile(r"^Job finished at: .* with Exit Code: (-?\d+)\s*$")
+_FINISHED_RE = re.compile(r"^Job finished at: (.*) with Exit Code: (-?\d+)\s*$")
 _DURATION_RE = re.compile(r"^Job duration: ([\d.]+) seconds\s*$")
+
+# A zone name (EET, EEST, UTC) or numeric offset in `date` output; AM/PM is kept
+_ZONE_RE = re.compile(r"\s(?!AM\b|PM\b)(?:[A-Z]{2,5}|[-+]\d{4})(?=\s|$)")
+_DATE_FORMATS = ("%a %b %d %I:%M:%S %p %Y", "%a %b %d %H:%M:%S %Y")
+
+
+def parse_date_output(text: str) -> Optional[str]:
+    """Turns the output of `date` (what the generated script logs) into an ISO 8601 UTC time.
+
+    `date` prints local time in a locale-dependent layout: en_US gives
+    'Wed Oct 14 06:54:34 PM EEST 2026', the C locale 'Wed Oct 14 18:54:34 EEST 2026'.
+    The zone name is dropped and the time is read as local time of the machine running
+    collect (the same cluster), except that UTC/GMT is read as UTC. Anything else
+    gives None.
+    """
+    utc = bool(re.search(r"\s(?:UTC|GMT)(?=\s|$)", text))
+    stripped = " ".join(_ZONE_RE.sub(" ", " " + text).split())
+    for fmt in _DATE_FORMATS:
+        try:
+            parsed = datetime.strptime(stripped, fmt)
+        except ValueError:
+            continue
+        if utc:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        else:
+            parsed = datetime.fromtimestamp(time.mktime(parsed.timetuple()), timezone.utc)
+        return parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return None
 
 
 def find_log_files(
@@ -246,7 +276,7 @@ def find_log_files(
 def _new_run(indicator: str) -> Dict[str, Any]:
     return {
         "indicator": indicator, "args": {}, "exec": {}, "git": {}, "lines": [],
-        "started": False, "finished": False, "exit_code": None, "duration": None,
+        "started": False, "finished": False, "exit_code": None, "duration": None, "end": None,
     }
 
 
@@ -291,7 +321,8 @@ def parse_runs(log_path: Path) -> List[Dict[str, Any]]:
                 finished = _FINISHED_RE.match(text)
                 if finished:
                     run["finished"] = True
-                    run["exit_code"] = int(finished.group(1))
+                    run["end"] = parse_date_output(finished.group(1))
+                    run["exit_code"] = int(finished.group(2))
                     continue
                 duration = _DURATION_RE.match(text)
                 if duration:
@@ -561,6 +592,7 @@ def collect_results(
                 "status": run_status(run),
                 "exit_code": run["exit_code"],
                 "job_duration": run["duration"],
+                "run_end": run["end"],
                 "log_file": log_path.name,
             }
 
