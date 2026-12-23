@@ -8,10 +8,13 @@
 #
 # The word lists below must match src/slurmdunk/cli.py; tests/test_completion.py checks that.
 
-_slurmdunk_commands="generate collect"
+_slurmdunk_commands="generate collect db"
 _slurmdunk_global_opts="-h --help --version"
 _slurmdunk_generate_opts="-h --help --submit --dryrun --noargcheck --notimecheck --nodupcheck"
 _slurmdunk_collect_opts="-h --help --job-id --format --output-dir"
+_slurmdunk_db_opts="-h --help"
+_slurmdunk_db_commands="build"
+_slurmdunk_db_build_opts="-h --help -o --output"
 _slurmdunk_formats="sqlite csv both"
 
 # Config files (.yaml, .yml, .json) and directories to descend into
@@ -31,6 +34,7 @@ _slurmdunk() {
     case "$prev" in
         --format) COMPREPLY=($(compgen -W "$_slurmdunk_formats" -- "$cur")); return 0 ;;
         --output-dir) local IFS=$'\n'; COMPREPLY=($(compgen -d -- "$cur")); return 0 ;;
+        -o | --output) local IFS=$'\n'; COMPREPLY=($(compgen -f -- "$cur")); return 0 ;;
         --job-id) return 0 ;;
     esac
 
@@ -39,11 +43,31 @@ _slurmdunk() {
     local cmd="" i
     for ((i = 1; i < COMP_CWORD; i++)); do
         case "${COMP_WORDS[i]}" in
-            generate | collect) cmd="${COMP_WORDS[i]}"; break ;;
+            generate | collect | db) cmd="${COMP_WORDS[i]}"; break ;;
             -*) ;;
             *) cmd=generate; break ;;
         esac
     done
+
+    # 'db build <root folder | global yaml>'
+    if [[ "$cmd" == db ]]; then
+        local sub=""
+        for ((i = i + 1; i < COMP_CWORD; i++)); do
+            [[ "${COMP_WORDS[i]}" == -* ]] || { sub="${COMP_WORDS[i]}"; break; }
+        done
+        if [[ -z "$sub" ]]; then
+            if [[ "$cur" == -* ]]; then
+                COMPREPLY=($(compgen -W "$_slurmdunk_db_opts" -- "$cur"))
+            else
+                COMPREPLY=($(compgen -W "$_slurmdunk_db_commands" -- "$cur"))
+            fi
+        elif [[ "$cur" == -* ]]; then
+            COMPREPLY=($(compgen -W "$_slurmdunk_db_build_opts" -- "$cur"))
+        else
+            _slurmdunk_configs "$cur"
+        fi
+        return 0
+    fi
 
     if [[ -z "$cmd" ]]; then
         if [[ "$cur" == -* ]]; then

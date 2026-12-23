@@ -1,0 +1,226 @@
+[
+  {
+    "name": "beta scan at neval 1e8: equivalent runs, rtol on neval, fallback to the highest neval",
+    "db": "root",
+    "request": {
+      "code": "prog-T-py",
+      "dipole": "dip-median",
+      "Q": 2,
+      "x": 0.01,
+      "beta": [0.2, 0.3, 0.4],
+      "neval": 100000000.0
+    },
+    "expect": {
+      "job_ids": ["100_A0_L3", "300_A0_L2", "200_A0_L3"],
+      "fallback": [false, true, false],
+      "n_equivalent": [4, 1, 1],
+      "missing": [],
+      "notes": [
+        ["fallback", {"code": "prog-T-py", "dipole": "dip-median", "Q": 2, "x": 0.01, "beta": 0.3}]
+      ],
+      "artifacts": [
+        ["100_A0_L3", "vegas_grid", "grid_niter_10_neval_100000000_beta_0.2.json"],
+        ["100_A0_L3", null, "notes.log"],
+        ["100_A0_L3", "result", "result.json"],
+        ["100_A0_L3", "mcint", "result_mcint_neval_100000000_beta_0.2.txt"],
+        ["300_A0_L2", "checkpoint", "ckpt_300.h5"],
+        ["300_A0_L2", "vegas_grid", "grid_niter_10_neval_1600000000_beta_0.3.json"],
+        ["300_A0_L2", "result", "result.json"],
+        ["300_A0_L2", "mcint", "result_mcint_neval_1600000000_beta_0.3.txt"],
+        ["200_A0_L3", "vegas_grid", "grid_niter_10_neval_99999995_beta_0.4.json"],
+        ["200_A0_L3", "result", "result.json"],
+        ["200_A0_L3", "mcint", "result_mcint_neval_99999995_beta_0.4.txt"]
+      ]
+    }
+  },
+  {
+    "name": "a point whose only run is superseded is missing",
+    "db": "root",
+    "request": {
+      "code": "prog-T-py",
+      "dipole": "dip-median",
+      "beta": [0.2, 0.5],
+      "neval": 100000000.0
+    },
+    "expect": {
+      "job_ids": ["100_A0_L3"],
+      "fallback": [false],
+      "n_equivalent": [4],
+      "missing": [{"code": "prog-T-py", "dipole": "dip-median", "beta": 0.5}],
+      "notes": [
+        ["missing", {"code": "prog-T-py", "dipole": "dip-median", "beta": 0.5}]
+      ],
+      "artifacts": [
+        ["100_A0_L3", "vegas_grid", "grid_niter_10_neval_100000000_beta_0.2.json"],
+        ["100_A0_L3", null, "notes.log"],
+        ["100_A0_L3", "result", "result.json"],
+        ["100_A0_L3", "mcint", "result_mcint_neval_100000000_beta_0.2.txt"]
+      ]
+    }
+  },
+  {
+    "name": "include_superseded brings it back",
+    "db": "root",
+    "request": {
+      "code": "prog-T-py",
+      "dipole": "dip-median",
+      "beta": 0.5
+    },
+    "include_superseded": true,
+    "expect": {
+      "job_ids": ["200_A0_L5"],
+      "fallback": [false],
+      "n_equivalent": [1],
+      "missing": [],
+      "notes": [],
+      "artifacts": []
+    }
+  },
+  {
+    "name": "an unrequested key column that varies gives one row per value",
+    "db": "root",
+    "request": {
+      "code": "prog-T-py",
+      "dipole": "dip-median",
+      "beta": 0.1
+    },
+    "expect": {
+      "job_ids": ["200_A0_L1", "200_A0_L4"],
+      "fallback": [false, false],
+      "n_equivalent": [1, 1],
+      "missing": [],
+      "notes": [
+        ["varying", {"code": "prog-T-py", "dipole": "dip-median", "beta": 0.1}]
+      ],
+      "artifacts": []
+    }
+  },
+  {
+    "name": "an unaliased dipole keeps its path and is a separate point",
+    "db": "root",
+    "request": {
+      "code": "prog-T-py",
+      "beta": 0.2
+    },
+    "expect": {
+      "job_ids": ["100_A0_L3", "200_A0_L7"],
+      "fallback": [false, false],
+      "n_equivalent": [4, 1],
+      "missing": [],
+      "notes": [
+        ["varying", {"code": "prog-T-py", "beta": 0.2}]
+      ],
+      "artifacts": [
+        ["100_A0_L3", "vegas_grid", "grid_niter_10_neval_100000000_beta_0.2.json"],
+        ["100_A0_L3", null, "notes.log"],
+        ["100_A0_L3", "result", "result.json"],
+        ["100_A0_L3", "mcint", "result_mcint_neval_100000000_beta_0.2.txt"]
+      ]
+    }
+  },
+  {
+    "name": "without a quality request the highest neval wins, with no warning",
+    "db": "root",
+    "request": {
+      "code": "prog-T-py",
+      "dipole": "dip-median",
+      "beta": 0.3
+    },
+    "expect": {
+      "job_ids": ["300_A0_L2"],
+      "fallback": [false],
+      "n_equivalent": [1],
+      "missing": [],
+      "notes": [],
+      "artifacts": [
+        ["300_A0_L2", "checkpoint", "ckpt_300.h5"],
+        ["300_A0_L2", "vegas_grid", "grid_niter_10_neval_1600000000_beta_0.3.json"],
+        ["300_A0_L2", "result", "result.json"],
+        ["300_A0_L2", "mcint", "result_mcint_neval_1600000000_beta_0.3.txt"]
+      ]
+    }
+  },
+  {
+    "name": "an old-style experiment, aliased through its experiment name",
+    "db": "root",
+    "request": {
+      "code": "prog-T-kcbk-py",
+      "beta": 0.2,
+      "neval": 100000000.0
+    },
+    "expect": {
+      "job_ids": ["9001"],
+      "fallback": [false],
+      "n_equivalent": [1],
+      "missing": [],
+      "notes": [],
+      "artifacts": [
+        ["9001", "vegas_grid", "grid_niter_10_neval_100000000_beta_0.2.json"],
+        ["9001", "result", "result.json"],
+        ["9001", "mcint", "result_mcint_neval_100000000_beta_0.2.txt"]
+      ]
+    }
+  },
+  {
+    "name": "floats match within rtol",
+    "db": "root",
+    "request": {
+      "code": "prog-L-py",
+      "Q": 2.0000000000001,
+      "beta": 0.2
+    },
+    "expect": {
+      "job_ids": ["200_A0_L6"],
+      "fallback": [false],
+      "n_equivalent": [1],
+      "missing": [],
+      "notes": [],
+      "artifacts": []
+    }
+  },
+  {
+    "name": "the global database combines both roots",
+    "db": "global",
+    "request": {
+      "code": "prog-T-py",
+      "dipole": "dip-median",
+      "Q": [2, 4],
+      "beta": 0.2,
+      "neval": 100000000.0
+    },
+    "expect": {
+      "job_ids": ["100_A0_L3", "400_A0_L1"],
+      "fallback": [false, false],
+      "n_equivalent": [4, 1],
+      "missing": [],
+      "notes": [],
+      "artifacts": [
+        ["100_A0_L3", "vegas_grid", "grid_niter_10_neval_100000000_beta_0.2.json"],
+        ["100_A0_L3", null, "notes.log"],
+        ["100_A0_L3", "result", "result.json"],
+        ["100_A0_L3", "mcint", "result_mcint_neval_100000000_beta_0.2.txt"]
+      ]
+    }
+  },
+  {
+    "name": "a quality minimum nothing reaches",
+    "db": "global",
+    "request": {
+      "code": "prog-T-py",
+      "dipole": "dip-median",
+      "Q": 4,
+      "beta": 0.2,
+      "neval": 1000000000.0
+    },
+    "expect": {
+      "job_ids": [],
+      "fallback": [],
+      "n_equivalent": [],
+      "missing": [{"code": "prog-T-py", "dipole": "dip-median", "Q": 4, "beta": 0.2}],
+      "notes": [
+        ["missing", {"code": "prog-T-py", "dipole": "dip-median", "Q": 4, "beta": 0.2}]
+      ],
+      "artifacts": []
+    }
+  }
+]

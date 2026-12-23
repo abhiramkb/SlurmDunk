@@ -1,0 +1,25 @@
+name = "SlurmDunkDB"
+uuid = "3416d5e5-c7b2-4479-a54a-e6463b8af404"
+authors = ["Abhiram Kaushik"]
+version = "0.1.0"
+
+[deps]
+DBInterface = "a10d1c49-ce27-4219-8d33-6db1a4562965"
+DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+SQLite = "0aa819cd-b072-5ff4-a722-6bc24af294d9"
+
+[compat]
+DBInterface = "2"
+DataFrames = "1.4"
+JSON3 = "1"
+SQLite = "1"
+julia = "1.7"
+
+[extras]
+JSON3 = "0f8b85d8-7281-11e9-16c2-39a750bddbf1"
+Logging = "56ddb016-857b-54e1-b83d-db4d58db5568"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["JSON3", "Logging", "Test"]

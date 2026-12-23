@@ -37,6 +37,9 @@ def test_word_lists_match_the_cli():
         assert word_list(f"_slurmdunk_{name}_opts") == option_strings(subparser), name
     fmt = next(a for a in commands["collect"]._actions if "--format" in a.option_strings)
     assert word_list("_slurmdunk_formats") == set(fmt.choices)
+    db_commands = next(a for a in commands["db"]._actions if isinstance(a, argparse._SubParsersAction)).choices
+    assert word_list("_slurmdunk_db_commands") == set(db_commands)
+    assert word_list("_slurmdunk_db_build_opts") == option_strings(db_commands["build"])
 
 
 def test_every_option_taking_a_value_is_handled():
@@ -68,7 +71,7 @@ def folder(tmp_path):
 
 
 @pytest.mark.parametrize("words, expected", [
-    (["slurmdunk", ""], ["a.yaml", "b.json", "c.yml", "collect", "generate", "sub"]),  # no notes.txt
+    (["slurmdunk", ""], ["a.yaml", "b.json", "c.yml", "collect", "db", "generate", "sub"]),  # no notes.txt
     (["slurmdunk", "co"], ["collect"]),
     (["sd", "co"], ["collect"]),                              # the short name
     (["slurmdunk", "--"], ["--help", "--version"]),
@@ -79,6 +82,11 @@ def folder(tmp_path):
     (["slurmdunk", "collect", "--format", ""], ["both", "csv", "sqlite"]),
     (["slurmdunk", "collect", "--output-dir", ""], ["sub"]),
     (["slurmdunk", "collect", "--job-id", ""], []),
+    (["slurmdunk", "d"], ["db"]),
+    (["slurmdunk", "db", ""], ["build"]),
+    (["slurmdunk", "db", "build", ""], ["a.yaml", "b.json", "c.yml", "sub"]),   # a root folder or a global yaml
+    (["slurmdunk", "db", "build", "--o"], ["--output"]),
+    (["slurmdunk", "db", "build", "sub", "-o", "su"], ["sub"]),
 ])
 def test_suggestions(folder, words, expected):
     assert complete(words, folder) == expected

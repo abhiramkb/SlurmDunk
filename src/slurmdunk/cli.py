@@ -11,7 +11,7 @@ from .generate import generate_slurm_script, get_dict_from_config_file
 from .submit import submit_slurm_script
 from .utils import strip_hyphens
 
-COMMANDS = ("generate", "collect")
+COMMANDS = ("generate", "collect", "db")
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -80,6 +80,21 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Write the results here instead of the experiment directory."
     )
 
+    db = subparsers.add_parser(
+        "db", help="Results databases across experiments and roots (see docs/database.md)."
+    )
+    db_commands = db.add_subparsers(dest="db_command", required=True)
+    db_build = db_commands.add_parser(
+        "build",
+        help="Build <root>/results.db from the experiments of a root folder (and its database.yaml), "
+             "or a global database from a yaml listing roots."
+    )
+    db_build.add_argument("target", help="A root folder, or a global yaml file.")
+    db_build.add_argument(
+        "-o", "--output", default=None,
+        help="Write the database here instead of <root>/results.db (or the global yaml's 'output')."
+    )
+
     return parser
 
 
@@ -93,7 +108,9 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     args = build_arg_parser().parse_args(argv)
 
-    if args.command == "collect":
+    if args.command == "db":
+        run_db_command(args)
+    elif args.command == "collect":
         for config_path in args.config_paths:
             print(f"\n--- Processing: {config_path} ---")
             # File checks relaxed as for --dryrun: input data may be gone by collect time
@@ -133,6 +150,21 @@ def main(argv: Optional[List[str]] = None) -> None:
                 submit_slurm_script(generated_script, config, checkargsQ, backup_dir)
             else:
                 print(f"[TIP] Run 'sbatch {generated_script}' to manually submit, or pass --submit next time.")
+
+
+def run_db_command(args: argparse.Namespace) -> None:
+    from .db import BuildError, DefinitionError, build
+
+    try:
+        built = build(args.target, args.output)
+    except (BuildError, DefinitionError) as e:
+        print(f"[ERROR] {e}", file=sys.stderr)
+        sys.exit(1)
+    for message in built.messages:
+        print(f"[INFO] {message}")
+    for warning in built.warnings:
+        print(f"[WARNING] {warning}", file=sys.stderr)
+    print(f"[SUCCESS] Wrote {len(built.rows)} row(s) x {len(built.columns)} column(s) to {built.output}")
 
 
 if __name__ == "__main__":

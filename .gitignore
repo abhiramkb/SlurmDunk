@@ -4,6 +4,8 @@ submit_*.sh
 # Result databases
 *.db
 *.db
+# ...except the fixtures the Python and Julia readers are tested on
+!tests/db_conformance/*.db
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -50,3 +52,6 @@ htmlcov/
 
 # Results of the shipped examples
 examples/results/
+
+# Julia environments resolve their own dependencies
+julia/**/Manifest.toml

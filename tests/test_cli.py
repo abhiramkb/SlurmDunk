@@ -12,7 +12,7 @@ from conftest import SLURM, slurmdunk, write_config
 def test_help_lists_subcommands(tmp_path):
     out = slurmdunk("--help", cwd=tmp_path)
     assert out.returncode == 0
-    assert "{generate,collect}" in out.stdout and "usage: slurmdunk" in out.stdout
+    assert "{generate,collect,db}" in out.stdout and "usage: slurmdunk" in out.stdout
 
 
 def test_version(tmp_path):
